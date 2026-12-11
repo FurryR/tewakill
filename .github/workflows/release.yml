@@ -123,8 +123,8 @@ jobs:
       - name: Build
         run: |
           mkdir -p exp
-          cp payload/exp/exp exp/exp
-          cp payload/exp/dropbear-mips.upx exp/dropbear-mips.upx
+          cp payload/exp exp/exp
+          cp payload/dropbear-mips.upx exp/dropbear-mips.upx
           make ${{ matrix.make }}
           cp "${{ matrix.output }}" "${{ matrix.asset }}"
           chmod +x "${{ matrix.asset }}"
@@ -153,8 +153,8 @@ jobs:
 
       - name: Assemble release assets
         run: |
-          cp payload/exp/exp dist/exp
-          cp payload/exp/dropbear-mips.upx dist/
+          cp payload/exp dist/exp
+          cp payload/dropbear-mips.upx dist/
           chmod +x dist/exp dist/tewakill-linux-*
           cd dist
           sha256sum * > SHA256SUMS
