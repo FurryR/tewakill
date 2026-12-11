@@ -17,22 +17,42 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Cache cross toolchain (MIPS)
+        uses: actions/cache@v4
+        with:
+          path: toolchain/mips-linux-musl-cross
+          key: ${{ runner.os }}-musl-mips-20261001
+
+      - name: Cache UPX
+        uses: actions/cache@v4
+        with:
+          path: toolchain/upx
+          key: ${{ runner.os }}-upx-5.3.1
+
       - name: Cross toolchain + UPX
         run: |
           set -euo pipefail
           mkdir -p toolchain
-          fetch() {
-            curl -fL --retry 5 --retry-all-errors --retry-delay 5 \
-              --connect-timeout 30 --max-time 600 -o /tmp/mips.tgz "$1"
-          }
-          fetch https://musl.cc/mips-linux-musl-cross.tgz \
-            || fetch https://more.musl.cc/11.2.1/x86_64-linux-musl/mips-linux-musl-cross.tgz
-          tar xzf /tmp/mips.tgz -C toolchain
-          curl -fsSL -o /tmp/upx.tar.xz \
-            https://github.com/upx/upx/releases/download/v5.3.1/upx-5.3.1-amd64_linux.tar.xz
-          tar xf /tmp/upx.tar.xz -C /tmp
-          cp /tmp/upx-5.3.1-amd64_linux/upx toolchain/upx
-          chmod +x toolchain/upx
+
+          # MIPS toolchain: musl.ljw.red mirror (musl.cc blocks Actions IPs)
+          if [ ! -d toolchain/mips-linux-musl-cross ]; then
+            curl -fL -4 --retry 5 --retry-all-errors --retry-delay 5 \
+              --connect-timeout 30 --max-time 300 \
+              -o /tmp/mips.tgz \
+              "https://musl.ljw.red/mips-linux-musl-cross.tgz"
+            tar xzf /tmp/mips.tgz -C toolchain
+          fi
+
+          # UPX: cache hit → skip download
+          if [ ! -x toolchain/upx ]; then
+            curl -fL -4 --retry 5 --retry-all-errors --retry-delay 5 \
+              --connect-timeout 30 --max-time 300 \
+              -o /tmp/upx.tar.xz \
+              "https://github.com/upx/upx/releases/download/v5.3.1/upx-5.3.1-amd64_linux.tar.xz"
+            tar xf /tmp/upx.tar.xz -C /tmp
+            cp /tmp/upx-5.3.1-amd64_linux/upx toolchain/upx
+            chmod +x toolchain/upx
+          fi
 
       - name: Build dropbear + exp
         run: |
@@ -80,18 +100,25 @@ jobs:
           name: payload
           path: payload
 
+      - name: Cache target toolchain
+        if: matrix.toolchain != ''
+        uses: actions/cache@v4
+        with:
+          path: toolchain/${{ matrix.toolchain }}
+          key: ${{ runner.os }}-musl-${{ matrix.toolchain }}-20261001
+
       - name: Target toolchain
         if: matrix.toolchain != ''
         run: |
           set -euo pipefail
           mkdir -p toolchain
-          fetch() {
-            curl -fL --retry 5 --retry-all-errors --retry-delay 5 \
-              --connect-timeout 30 --max-time 600 -o /tmp/target.tgz "$1"
-          }
-          fetch "https://musl.cc/${{ matrix.toolchain }}.tgz" \
-            || fetch "https://more.musl.cc/11.2.1/x86_64-linux-musl/${{ matrix.toolchain }}.tgz"
-          tar xzf /tmp/target.tgz -C toolchain
+          if [ ! -d "toolchain/${{ matrix.toolchain }}" ]; then
+            curl -fL -4 --retry 5 --retry-all-errors --retry-delay 5 \
+              --connect-timeout 30 --max-time 300 \
+              -o /tmp/target.tgz \
+              "https://musl.ljw.red/${{ matrix.toolchain }}.tgz"
+            tar xzf /tmp/target.tgz -C toolchain
+          fi
 
       - name: Build
         run: |
