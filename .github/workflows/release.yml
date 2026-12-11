@@ -19,8 +19,15 @@ jobs:
 
       - name: Cross toolchain + UPX
         run: |
+          set -euo pipefail
           mkdir -p toolchain
-          curl -fsSL https://musl.cc/mips-linux-musl-cross.tgz | tar xz -C toolchain
+          fetch() {
+            curl -fL --retry 5 --retry-all-errors --retry-delay 5 \
+              --connect-timeout 30 --max-time 600 -o /tmp/mips.tgz "$1"
+          }
+          fetch https://musl.cc/mips-linux-musl-cross.tgz \
+            || fetch https://more.musl.cc/11.2.1/x86_64-linux-musl/mips-linux-musl-cross.tgz
+          tar xzf /tmp/mips.tgz -C toolchain
           curl -fsSL -o /tmp/upx.tar.xz \
             https://github.com/upx/upx/releases/download/v5.3.1/upx-5.3.1-amd64_linux.tar.xz
           tar xf /tmp/upx.tar.xz -C /tmp
@@ -76,9 +83,15 @@ jobs:
       - name: Target toolchain
         if: matrix.toolchain != ''
         run: |
+          set -euo pipefail
           mkdir -p toolchain
-          curl -fsSL "https://musl.cc/${{ matrix.toolchain }}.tgz" \
-            | tar xz -C toolchain
+          fetch() {
+            curl -fL --retry 5 --retry-all-errors --retry-delay 5 \
+              --connect-timeout 30 --max-time 600 -o /tmp/target.tgz "$1"
+          }
+          fetch "https://musl.cc/${{ matrix.toolchain }}.tgz" \
+            || fetch "https://more.musl.cc/11.2.1/x86_64-linux-musl/${{ matrix.toolchain }}.tgz"
+          tar xzf /tmp/target.tgz -C toolchain
 
       - name: Build
         run: |
