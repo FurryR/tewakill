@@ -695,124 +695,6 @@ static void telemetry_mask(void)
     }
 }
 
-static void set_task_cpu(const char *name, int cpu)
-{
-    DIR *d = opendir("/proc");
-    struct dirent *de;
-
-    if (!d)
-        return;
-    while ((de = readdir(d)) != NULL) {
-        char comm[64];
-        cpu_set_t set;
-        pid_t pid;
-
-        if (!isdigit((unsigned char)de->d_name[0]))
-            continue;
-        pid = (pid_t)atoi(de->d_name);
-        if (proc_comm(pid, comm, sizeof(comm)) != 0 ||
-            strcmp(comm, name) != 0)
-            continue;
-        CPU_ZERO(&set);
-        CPU_SET(cpu, &set);
-        (void)sched_setaffinity(pid, sizeof(set), &set);
-    }
-    closedir(d);
-}
-
-static void set_irq_cpu(int irq, int cpu)
-{
-    char path[64], buf[16];
-    int fd;
-
-    snprintf(path, sizeof(path), "/proc/irq/%d/smp_affinity_list", irq);
-    fd = open(path, O_WRONLY | O_CLOEXEC);
-    if (fd < 0)
-        return;
-    snprintf(buf, sizeof(buf), "%d\n", cpu);
-    (void)write(fd, buf, strlen(buf));
-    close(fd);
-}
-
-static int task_first_cpu(const char *name, int *cpu)
-{
-    DIR *d = opendir("/proc");
-    struct dirent *de;
-
-    if (!d)
-        return -1;
-    while ((de = readdir(d)) != NULL) {
-        char comm[64];
-        cpu_set_t set;
-        pid_t pid;
-        int i;
-
-        if (!isdigit((unsigned char)de->d_name[0]))
-            continue;
-        pid = (pid_t)atoi(de->d_name);
-        if (proc_comm(pid, comm, sizeof(comm)) != 0 ||
-            strcmp(comm, name) != 0)
-            continue;
-        if (sched_getaffinity(pid, sizeof(set), &set) != 0)
-            continue;
-        for (i = 0; i < CPU_SETSIZE; i++) {
-            if (!CPU_ISSET(i, &set))
-                continue;
-            *cpu = i;
-            closedir(d);
-            return 0;
-        }
-    }
-    closedir(d);
-    return -1;
-}
-
-/*
- * Keep the vendor network data path off the CPU that owns bcmsw_rx.  The
- * switch driver pins bcmsw_rx to the data-path CPU; we read that affinity
- * instead of hard-coding CPU0/CPU1.  Move movable network IRQs and the
- * ecms/flow-stats workers to the other online CPU and leave bcmsw_rx alone.
- * Run once at daemon start: IRQ migration is not free, and a 2-core box
- * does not benefit from periodic rebalancing.
- */
-static void cpu_balance(void)
-{
-    FILE *f;
-    char line[512];
-    int data_cpu = -1, other_cpu = -1;
-    long ncpu = sysconf(_SC_NPROCESSORS_ONLN);
-    long i;
-
-    if (ncpu < 2)
-        return;
-    if (task_first_cpu("bcmsw_rx", &data_cpu) != 0)
-        return;
-    for (i = 0; i < ncpu; i++) {
-        if (i != data_cpu) {
-            other_cpu = (int)i;
-            break;
-        }
-    }
-    if (other_cpu < 0)
-        return;
-
-    f = fopen("/proc/interrupts", "r");
-    if (f) {
-        while (fgets(line, sizeof(line), f)) {
-            int irq;
-
-            if (sscanf(line, "%d:", &irq) != 1)
-                continue;
-            if (strstr(line, "brcm_") || strstr(line, "wl0"))
-                set_irq_cpu(irq, other_cpu);
-        }
-        fclose(f);
-    }
-
-    set_task_cpu("ecms", other_cpu);
-    set_task_cpu("bcmFlwStatsTask", other_cpu);
-}
-
 static void telemetry_watch(void)
 {
     pid_t pid;
@@ -1578,7 +1460,6 @@ static int start_daemon_fd(int fd)
     signal(SIGUSR1, daemon_exit_signal);
     kill_name("dropbear");
     telemetry_mask();
-    cpu_balance();
     telemetry_watch();
     (void)start_dropbear();
     rootd_serve();
@@ -1660,7 +1541,6 @@ static int start_daemon(void)
             signal(SIGUSR1, daemon_exit_signal);
             kill_name("dropbear");
             telemetry_mask();
-            cpu_balance();
             telemetry_watch();
             (void)start_dropbear();
             rootd_serve();
