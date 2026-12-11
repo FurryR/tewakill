@@ -1,0 +1,125 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  payload:
+    name: payload (MIPS)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cross toolchain + UPX
+        run: |
+          mkdir -p toolchain
+          curl -fsSL https://musl.cc/mips-linux-musl-cross.tgz | tar xz -C toolchain
+          curl -fsSL -o /tmp/upx.tar.xz \
+            https://github.com/upx/upx/releases/download/v5.3.1/upx-5.3.1-amd64_linux.tar.xz
+          tar xf /tmp/upx.tar.xz -C /tmp
+          cp /tmp/upx-5.3.1-amd64_linux/upx toolchain/upx
+          chmod +x toolchain/upx
+
+      - name: Build dropbear + exp
+        run: |
+          cd exp
+          ./build-dropbear.sh
+          cd ..
+          make -C exp
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: payload
+          path: |
+            exp/exp
+            exp/dropbear-mips.upx
+
+  tewakill:
+    name: tewakill (${{ matrix.target }})
+    needs: payload
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: amd64
+            make: tewakill
+            output: tewakill
+            toolchain: ""
+            asset: tewakill-linux-amd64
+          - target: arm64
+            make: tewakill-arm64
+            output: tewakill-arm64
+            toolchain: aarch64-linux-musl-cross
+            asset: tewakill-linux-arm64
+          - target: armv7
+            make: tewakill-armv7
+            output: tewakill-armv7
+            toolchain: arm-linux-musleabihf-cross
+            asset: tewakill-linux-armv7
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: payload
+          path: payload
+
+      - name: Target toolchain
+        if: matrix.toolchain != ''
+        run: |
+          mkdir -p toolchain
+          curl -fsSL "https://musl.cc/${{ matrix.toolchain }}.tgz" \
+            | tar xz -C toolchain
+
+      - name: Build
+        run: |
+          mkdir -p exp
+          cp payload/exp/exp exp/exp
+          cp payload/exp/dropbear-mips.upx exp/dropbear-mips.upx
+          make ${{ matrix.make }}
+          cp "${{ matrix.output }}" "${{ matrix.asset }}"
+          chmod +x "${{ matrix.asset }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tewakill-${{ matrix.target }}
+          path: ${{ matrix.asset }}
+
+  release:
+    name: release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [payload, tewakill]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: payload
+          path: payload
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: tewakill-*
+          merge-multiple: true
+          path: dist
+
+      - name: Assemble release assets
+        run: |
+          cp payload/exp/exp dist/exp
+          cp payload/exp/dropbear-mips.upx dist/
+          chmod +x dist/exp dist/tewakill-linux-*
+          cd dist
+          sha256sum * > SHA256SUMS
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true

@@ -1,0 +1,28 @@
+tewakill
+=========
+
+Copyright (C) 2026 furryr
+License: GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later)
+See LICENSE.
+
+Third-party components
+======================
+
+Release binaries built from this repository contain Dropbear SSH 2022.83
+(dropbear-mips.upx, also embedded in exp).
+
+  Upstream: https://matt.ucc.asn.au/dropbear/dropbear.html
+  License:  GPLv2 or later (see the upstream COPYING file)
+
+It is built locally by exp/build-dropbear.sh from the upstream tarball plus
+the small source changes documented in docs/DROPBEAR.md.  The corresponding
+source is the upstream tarball at:
+
+  https://matt.ucc.asn.au/dropbear/releases/dropbear-2022.83.tar.bz2
+
+plus exp/build-dropbear.sh.  If you redistribute a binary built from this
+repository, keep this NOTICE and the build script with it, or provide the
+source as required by the GPL.
+
+UPX (https://upx.github.io/) is used only as a build tool and is not
+vendored in this repository.
