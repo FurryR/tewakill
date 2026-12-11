@@ -23,15 +23,21 @@ exploit 与持久化脚本都内嵌在里面，运行时不依赖外部文件。
 ./tewakill install
 ```
 
-默认目标 `192.168.1.1`。省略 `-P` 时先试 telnet（默认
-`telnetuser/telnetuser`），失败才提示输入管理密码。telnet 路径不需要
-知道管理密码。卸载：
+默认目标 `192.168.1.1`。启动先要管理密码，利用顺序：
+
+```text
+password -> 8080 login/RCE -> LuCI -> telnet
+```
+
+8080 先登录 `useradmin` 会话，再走 `/createNewFolder.json` 的
+`directoryname` 命令注入，以宿主 root 执行。8080 不可用再用同一个密码走
+LuCI；LuCI 也失败才回退 telnet（默认 `telnetuser/telnetuser`）。卸载：
 
 ```sh
 ./tewakill uninstall
 ```
 
-`-P` 只用于登录设备管理页面。拿到 root 后，daemon 从设备配置里读
+`-P` 用于 8080 登录和 LuCI。拿到 root 后，daemon 从设备配置里读
 管理员密码，SSH 用这个密码登录：
 
 ```sh
@@ -44,8 +50,7 @@ ssh root@192.168.1.1
 /data/su --config-pw
 ```
 
-安装会同时清理遥测进程。TR-069 只在设备已经下发配置后才关闭，避免影响
-首次开通。
+安装会同时清理遥测进程，包括 TR-069（`tr69c`）；不再等待配置下发。
 
 ## 下载
 

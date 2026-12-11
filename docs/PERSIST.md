@@ -176,7 +176,7 @@ make
 ```
 
 下次重启后，stage2 从 ubifs overlay 运行 su，daemon 启动内置 dropbear，日志在
-`/tmp/tewakill.log`。`/data` 只读 `Tr69DownWanInfo`，不写任何东西。SSH 仍是：
+`/tmp/tewakill.log`。`/data` 只保留一个 `/data/su` symlink，不写遥测状态。SSH 仍是：
 
 ```sh
 ssh root@192.168.1.1
@@ -194,40 +194,22 @@ ssh root@192.168.1.1
 2. fork 一个 watchdog，每 30 秒扫描 `/proc` 杀进程（防 appmgr 拉起）：
    `cloudclient`、`opmaintainv3`、`xrobotv3`、`u01v3`、`b01odmv3`、
    `inter_conndv3`、`diagterm`、`ommonitord`、`ontLoader`、`loader.sh`、
-   `vpnclient`。
-3. watchdog 同时处理 `tr69c` 的条件。
+   `vpnclient`、`tr69c`、`ta.bin`、`collector.bin`、`qtask.sh`。
+3. watchdog 启动后第一次扫描就杀 `tr69c`、`ta.bin`、`collector.bin`、`qtask.sh`，之后每 30 秒补刀。
 
 `stage2.sh` 只负责启动 `su`/dropbear，不再带遥测 watchdog。
 
-`tr69c` 不立刻杀。静态分析里它自己写这些标记：
+`tr69c` **无条件杀**，不再等 LOID 注册或 ACS 下发配置。下面这些标记
+不参与判断，也不写入：
 
 ```text
-/var/RegDowning     正在做 LOID/配置注册
-/var/RegDowned      注册/SetParameterValues 已处理完
-/data/Tr69DownWanInfo   ACS 下发过 WAN 配置（持久）
+/var/RegDowning
+/var/RegDowned
+/data/Tr69DownWanInfo
+/tmp/.tewakill-tr069-done
 ```
 
-所以逻辑是：
-
-```text
-/tmp/.tewakill-tr069-done 存在    -> 直接杀 tr69c
-/data/Tr69DownWanInfo 存在        -> 直接杀 tr69c
-/var/RegDowned 出现               -> 写 /tmp/.tewakill-tr069-done，再杀
-都没有                            -> tr69c 继续跑，等它完成开通
-```
-
-`/var` 是 tmpfs，重启后 `RegDowned` 会消失；标记也放在 tmpfs，避免写
-2 MB 的 jffs2。恢复出厂/换省后直接重启即可重新等 tr69c。
-
-```sh
-rm -f /tmp/.tewakill-tr069-done
-```
-
-如果 ACS 永远不下发，`tr69c` 会一直留着。确认不需要再开通后可以手动踹：
-
-```sh
-touch /tmp/.tewakill-tr069-done
-```
+`/data` 只保留 `/data/su` symlink，不写遥测状态。
 
 `omcid`（OMCI/OLT 管理）默认**不杀**，避免把 PON 管理面一起打断；要一起干就把
 `telemetry_pass()` 的名单里加上 `omcid`。`smd`/`ecms`/`uhttpd` 也保留，否则本地 Web、
@@ -313,12 +295,15 @@ telemetry/dropbear/rootd，日志打印 `[euid 0, skip exploit]`。
   netns。
 - hash 不同且当前是 root：连旧 daemon 的 rootd UDS，发 `NETFD\n`，旧 daemon
   通过 `SCM_RIGHTS` 把持有的 netns fd 直接传回。新 daemon 拿着这个 fd 启动，
-  不重新 exploit；旧 daemon 原样留着。
+  不重新 exploit。
+- 旧 daemon 在发完 fd 后启动一个共享地址空间的 `tkns` holder（`CLONE_VM`），
+  由它继续持有 netns、IPC namespace 和 fake `tc_action` 用户内存，然后旧
+  daemon 退出。holder 很小，但绝对不能杀；杀掉会释放悬空对象。
 - 没有旧 daemon / 交接失败 / 非 root：正常跑 exploit。旧 netns fd 仍在旧
-  daemon 手里，不关闭、不 kill，等重启回收，避免 route4 悬空对象被释放触发
-  panic。
+  daemon 或 holder 手里，不关闭、不 kill，等重启回收，避免 route4 悬空对象
+  被释放触发 panic。
 
-不额外 fork netd 进程；交接只走 rootd UDS。
+交接走 rootd UDS；`tkns` 只负责保活，不处理命令。
 
 ## 卸载
 
