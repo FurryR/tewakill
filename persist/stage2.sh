@@ -43,6 +43,8 @@ fi
 
 # Do not unlink rootd.sock or kill dropbear here: the buildhash logic in
 # su reuses the same build and hands the netns over on a different build.
+# Keep /data/dropbear_ed25519_host_key: dropbear reuses it for stable SSH
+# fingerprints across connections and reboots.
 rm -f /data/dropbear "$ROOT/opt/tewakill/pw" 2>/dev/null
 
 "$SU" -c true

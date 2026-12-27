@@ -71,8 +71,8 @@ password -> 8080 login/RCE -> LuCI -> telnet 23
 
 8080 注入细节见 [HTTPD-8080-RCE.md](HTTPD-8080-RCE.md)。
 
-bundle 内嵌，不依赖外部文件。`/data` 只放一个 `/data/su` symlink，
-不放二进制和日志。安装同时清理厂商遥测进程，包括 `tr69c`，不再等
+bundle 内嵌，不依赖外部文件。`/data` 只放 `/data/su` symlink 和
+`/data/dropbear_ed25519_host_key`，不放二进制和日志。安装同时清理厂商遥测进程，包括 `tr69c`，不再等
 TR-069 下发配置。
 
 安装完成后：

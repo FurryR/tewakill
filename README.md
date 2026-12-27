@@ -13,7 +13,7 @@ exploit 与持久化脚本都内嵌在里面，运行时不依赖外部文件。
 - 关闭厂商遥测和远程维护进程
 - daemon 检测到 setuid/root 时跳过 CVE
 - SSH 密码直接读设备配置，不保存、不硬编码
-- 持久化文件放在可写 overlay，不占 2 MB 的 `/data`
+- 程序放在可写 overlay；`/data` 只放 `su` symlink 和 SSH host key
 
 ## 快速开始
 

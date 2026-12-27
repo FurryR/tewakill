@@ -4,7 +4,7 @@
 #
 # Minimal server:
 #   - port 22, password auth only, root password from DROPBEAR_ROOT_PASSWORD
-#   - Ed25519 host key only
+#   - Ed25519 host key only, persisted in /data
 #   - no pubkey/authfile, no forwarding, no client, no zlib/syslog/utmp
 #
 # Output: exp/dropbear-mips.upx (UPX-packed)
@@ -30,6 +30,8 @@ cd "dropbear-$VERSION"
 cat > localoptions.h <<'EOF'
 /* One host key, one cipher, one KEX, one MAC. */
 #define DROPBEAR_ED25519 1
+/* Keep the host key in /data so the SSH fingerprint is stable. */
+#define ED25519_PRIV_FILENAME "/data/dropbear_ed25519_host_key"
 #define DROPBEAR_RSA 0
 #define DROPBEAR_RSA_SHA1 0
 #define DROPBEAR_RSA_SHA256 0
@@ -128,29 +130,6 @@ static mp_err dropbear_rand_source(void* out, size_t size) {
 #endif''')
 s = s.replace('\tmp_rand_source(dropbear_rand_source);',
               '#if DROPBEAR_ECC\n\tmp_rand_source(dropbear_rand_source);\n#endif')
-open(p, "w").write(s)
-PY
-
-# Ed25519 host key: generate in memory, never write a file.
-python3 - <<'PY'
-p = "svr-kex.c"
-s = open(p).read()
-old = '''#if DROPBEAR_ED25519
-\t\tcase DROPBEAR_SIGNKEY_ED25519:
-\t\t\tfn = ED25519_PRIV_FILENAME;
-\t\t\tbreak;
-#endif'''
-new = '''#if DROPBEAR_ED25519
-\t\tcase DROPBEAR_SIGNKEY_ED25519:
-\t\t\t/* exp: ephemeral host key, no file */
-\t\t\tseedrandom();
-\t\t\tsvr_opts.hostkey->ed25519key = gen_ed25519_priv_key(256);
-\t\t\treturn;
-#endif'''
-assert old in s, "svr-kex hostkey hunk not found"
-s = s.replace(old, new)
-s = s.replace('#include "gensignkey.h"',
-              '#include "gensignkey.h"\n#include "gened25519.h"')
 open(p, "w").write(s)
 PY
 

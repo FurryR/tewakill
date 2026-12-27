@@ -13,7 +13,8 @@ make UPX=true         # unpacked debug build
 ```
 
 `/tmp/su` (or any path) behaves as root `su`.  Put it on tmpfs for a
-one-shot run, not on the 2 MB jffs2 `/data`:
+one-shot run, not on the 2 MB jffs2 `/data` (only the `/data/su` symlink and
+the dropbear host key `/data/dropbear_ed25519_host_key` live there):
 
 ```sh
 /tmp/su

@@ -9,10 +9,10 @@ before.  No command-line options are needed.
 ```text
 dropbear 2022.83, musl (musl.cc GCC 11.2.1), MIPS32 big-endian, static, stripped
 raw   274,976 bytes
-UPX   138,840 bytes   exp/dropbear-mips.upx
+UPX   138,816 bytes   exp/dropbear-mips.upx
 ```
 
-`exp` (UPX) is 187,684 bytes.
+`exp` (UPX) is 197,400 bytes.
 
 ## Behaviour
 
@@ -20,8 +20,9 @@ UPX   138,840 bytes   exp/dropbear-mips.upx
 - Password authentication only.  No authorized_keys, no pubkey auth.
 - Root ignores `/etc/shadow`: the daemon compares the supplied password with
   `EXP_ROOT_PW`; if unset, the fixed default is `useradmin`.
-- Ed25519 host key only, generated in memory on first connection.  No host
-  key file is written anywhere.
+- Ed25519 host key only, stored at `/data/dropbear_ed25519_host_key`.
+  Dropbear generates it atomically on the first connection (`-R`) and reuses
+  it for every later connection and reboot.
 - The UPX blob is copied into a `memfd`, then executed with `fexecve`
   (fallback: `/proc/self/fd/N`).  The UPX stub self-extracts in RAM.  No
   dropbear binary is written to `/var/tmp` or any other filesystem.
@@ -53,6 +54,7 @@ Source changes:
 localoptions.h
   DROPBEAR_RSA/RSA_SHA1/RSA_SHA256/DSS/ECDSA/ECDH/SK_KEYS = 0
   DROPBEAR_ED25519 = 1
+  ED25519_PRIV_FILENAME = "/data/dropbear_ed25519_host_key"
   DROPBEAR_CHACHA20POLY1305 = 1, AES/3DES/CTR/CBC/GCM = 0
   DROPBEAR_CURVE25519 = 1, DH group1/14/16 = 0
   DROPBEAR_SHA2_256_HMAC = 1, SHA1/MD5/SHA512 HMAC = 0
@@ -64,9 +66,6 @@ localoptions.h
 svr-authpasswd.c
   only root is accepted; the password path bypasses /etc/shadow and compares
   against getenv("DROPBEAR_ROOT_PASSWORD").  crypt()/libtommath are dropped.
-
-svr-kex.c
-  Ed25519 host key is generated with gen_ed25519_priv_key() in memory.
 
 crypto_desc.c
   mp_rand_source() is compiled only with ECC/DH, so libtommath is not linked.

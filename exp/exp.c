@@ -538,8 +538,8 @@ static int unpack_dropbear(void)
 }
 
 /* Called from the root daemon.  Root logs in with EXP_ROOT_PW (fallback
- * "useradmin") regardless of /etc/shadow; the Ed25519 host key is
- * generated in dropbear's memory and never written to a file. */
+ * "useradmin") regardless of /etc/shadow; the Ed25519 host key lives at
+ * /data/dropbear_ed25519_host_key so the SSH fingerprint stays the same. */
 static int proc_comm(pid_t pid, char *buf, size_t n)
 {
     char path[64];
@@ -1456,7 +1456,9 @@ static int start_daemon_fd(int fd)
             close(devnull);
     }
 
-    (void)start_ns_holder(daemon_netfd);
+    /* The old daemon/its tkns already pins the exploited netns and memory.
+     * This daemon only relays the fd; it can exit safely after handover. */
+    daemon_can_exit = 1;
     signal(SIGUSR1, daemon_exit_signal);
     kill_name("dropbear");
     telemetry_mask();
@@ -1504,6 +1506,7 @@ static int start_daemon(void)
 
     {
         int ok;
+        int exploited = 0;
         int holdfd = open("/proc/self/ns/net", O_RDONLY | O_CLOEXEC);
 
         if (geteuid() == 0) {
@@ -1511,6 +1514,7 @@ static int start_daemon(void)
             ok = 0;
         } else {
             ok = run_exploit();
+            exploited = (ok == 0);
         }
 
         if (ok == 0)
@@ -1537,7 +1541,12 @@ static int start_daemon(void)
             }
             write_build_hash(build_hash());
             daemon_netfd = holdfd;
-            (void)start_ns_holder(daemon_netfd);
+            if (exploited) {
+                (void)start_ns_holder(daemon_netfd);
+            } else {
+                /* suid/root path: no dangling netns state to pin. */
+                daemon_can_exit = 1;
+            }
             signal(SIGUSR1, daemon_exit_signal);
             kill_name("dropbear");
             telemetry_mask();

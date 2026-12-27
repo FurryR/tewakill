@@ -176,7 +176,8 @@ make
 ```
 
 下次重启后，stage2 从 ubifs overlay 运行 su，daemon 启动内置 dropbear，日志在
-`/tmp/tewakill.log`。`/data` 只保留一个 `/data/su` symlink，不写遥测状态。SSH 仍是：
+`/tmp/tewakill.log`。`/data` 只保留 `/data/su` symlink 和
+`/data/dropbear_ed25519_host_key`，不写遥测状态。SSH 仍是：
 
 ```sh
 ssh root@192.168.1.1
@@ -209,7 +210,8 @@ ssh root@192.168.1.1
 /tmp/.tewakill-tr069-done
 ```
 
-`/data` 只保留 `/data/su` symlink，不写遥测状态。
+`/data` 只保留 `/data/su` symlink 和 `/data/dropbear_ed25519_host_key`，
+不写遥测状态。
 
 `omcid`（OMCI/OLT 管理）默认**不杀**，避免把 PON 管理面一起打断；要一起干就把
 `telemetry_pass()` 的名单里加上 `omcid`。`smd`/`ecms`/`uhttpd` 也保留，否则本地 Web、
